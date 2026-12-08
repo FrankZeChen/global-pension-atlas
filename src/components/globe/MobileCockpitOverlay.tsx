@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronUp, ChevronDown, Globe, RotateCcw } from 'lucide-react';
-import { ArcVisualizationMode, PensionEntity } from '../../types/pension';
+import { ChevronUp, ChevronDown, Globe, Trophy, RotateCcw } from 'lucide-react';
+import {
+  ArcVisualizationMode,
+  GlobeLensMode,
+  PensionEntity,
+  PlanType,
+  SponsorType,
+} from '../../types/pension';
 import {
   computeGlobalCountryAggregate,
   formatAumUsd,
@@ -16,6 +22,12 @@ interface MobileCockpitOverlayProps {
   selectedEntity: PensionEntity | null;
   currentYear: number;
   arcMode: ArcVisualizationMode;
+  globeLens: GlobeLensMode;
+  sponsorFilter: 'ALL' | SponsorType;
+  planFilter: 'ALL' | PlanType;
+  onChangeGlobeLens: (lens: GlobeLensMode) => void;
+  onChangeSponsorFilter: (s: 'ALL' | SponsorType) => void;
+  onChangePlanFilter: (p: 'ALL' | PlanType) => void;
   onChangeArcMode: (mode: ArcVisualizationMode) => void;
   onResetCamera: () => void;
   onSelectGlobal: () => void;
@@ -29,6 +41,12 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
   selectedEntity,
   currentYear,
   arcMode,
+  globeLens,
+  sponsorFilter,
+  planFilter,
+  onChangeGlobeLens,
+  onChangeSponsorFilter,
+  onChangePlanFilter,
   onChangeArcMode,
   onResetCamera,
   onSelectGlobal,
@@ -47,59 +65,116 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
       );
   }, [entities, currentYear]);
 
+  const top50Funds = useMemo(() => {
+    return entities
+      .filter((e) => {
+        if (e.level !== 'institution') return false;
+        if (sponsorFilter !== 'ALL' && e.sponsorType !== sponsorFilter) return false;
+        if (planFilter !== 'ALL' && e.planType !== planFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999));
+  }, [entities, sponsorFilter, planFilter]);
+
   const peerEntities = useMemo(() => {
     if (selectedCountryId === 'GLOBAL') return [];
-    return entities.filter((e) => e.countryId === selectedCountryId);
+    return entities
+      .filter((e) => e.countryId === selectedCountryId)
+      .sort((a, b) => {
+        if (a.level === 'country') return -1;
+        if (b.level === 'country') return 1;
+        return (a.top50Rank ?? 999) - (b.top50Rank ?? 999);
+      });
   }, [entities, selectedCountryId]);
 
+  const isGlobal = selectedCountryId === 'GLOBAL' || !selectedEntity;
+  const activeTypeFiltered =
+    globeLens === 'top50' || sponsorFilter !== 'ALL' || planFilter !== 'ALL';
+
   const globalSummary = useMemo(
-    () => computeGlobalCountryAggregate(entities, currentYear),
-    [entities, currentYear],
+    () =>
+      computeGlobalCountryAggregate(
+        entities,
+        currentYear,
+        activeTypeFiltered ? top50Funds : undefined,
+      ),
+    [entities, currentYear, activeTypeFiltered, top50Funds],
   );
 
-  const isGlobal = selectedCountryId === 'GLOBAL' || !selectedEntity;
   const activeSnap = !isGlobal ? getSnapshotForYear(selectedEntity, currentYear) : null;
 
   return (
     <>
       {/* Top Mobile Selector Strip + Compact Controls (< 768px) */}
-      <div className="pointer-events-none absolute top-2.5 left-0 right-0 z-20 flex md:hidden flex-col gap-1.5 px-2.5">
-        {/* Row 1: Global + 10 Countries Horizontal Pill Strip */}
+      <div className="pointer-events-none absolute top-2 left-0 right-0 z-20 flex md:hidden flex-col gap-1.5 px-2.5">
+        {/* Row 1: Lens Switch + Global + 22 Countries OR Top 50 Funds */}
         <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button
             type="button"
+            onClick={() => onChangeGlobeLens(globeLens === 'countries' ? 'top50' : 'countries')}
+            className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border backdrop-blur-md cursor-pointer ${
+              globeLens === 'top50'
+                ? 'bg-amber-500/25 border-amber-400/60 text-amber-100'
+                : 'bg-slate-800/90 border-slate-600 text-cyan-200'
+            }`}
+          >
+            {globeLens === 'top50' ? <Trophy className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+            <span>{globeLens === 'top50' ? 'Top50' : '22市场'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onSelectGlobal}
-            className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border backdrop-blur-md transition cursor-pointer ${
+            className={`shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-medium border backdrop-blur-md transition cursor-pointer ${
               isGlobal
                 ? 'bg-cyan-500/25 border-cyan-400/60 text-cyan-100 shadow-sm'
                 : 'bg-slate-900/80 border-slate-700/70 text-slate-300'
             }`}
           >
-            <Globe className="w-3 h-3 text-cyan-300" />
-            <span>全球总览</span>
+            总览
           </button>
 
-          {countries.map((c) => {
-            const active = selectedCountryId === c.countryId;
-            return (
-              <button
-                key={c.countryId}
-                type="button"
-                onClick={() => onSelectCountry(c.countryId)}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border backdrop-blur-md transition cursor-pointer ${
-                  active
-                    ? 'bg-amber-500/25 border-amber-400/65 text-amber-100 shadow-sm'
-                    : 'bg-slate-900/80 border-slate-700/70 text-slate-300'
-                }`}
-              >
-                <span>{c.flag}</span>
-                <span>{c.shortName.replace('整体', '')}</span>
-              </button>
-            );
-          })}
+          {globeLens === 'countries'
+            ? countries.map((c) => {
+                const active = selectedCountryId === c.countryId;
+                return (
+                  <button
+                    key={c.countryId}
+                    type="button"
+                    onClick={() => onSelectCountry(c.countryId)}
+                    className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border backdrop-blur-md transition cursor-pointer ${
+                      active
+                        ? 'bg-amber-500/25 border-amber-400/65 text-amber-100 shadow-sm'
+                        : 'bg-slate-900/80 border-slate-700/70 text-slate-300'
+                    }`}
+                  >
+                    <span>{c.flag}</span>
+                    <span>{c.shortName}</span>
+                  </button>
+                );
+              })
+            : top50Funds.map((f) => {
+                const active = !isGlobal && selectedEntity?.id === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => onSelectCountryAndEntity(f.countryId, f.id)}
+                    className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border backdrop-blur-md transition cursor-pointer ${
+                      active
+                        ? 'bg-amber-500/25 border-amber-400/65 text-amber-100 shadow-sm'
+                        : 'bg-slate-900/80 border-slate-700/70 text-slate-300'
+                    }`}
+                  >
+                    <span className="text-[9px] text-amber-300 font-bold">#{f.top50Rank}</span>
+                    <span>{f.flag}</span>
+                    <span>{f.shortName}</span>
+                  </button>
+                );
+              })}
         </div>
 
-        {/* Row 2: Dual-Layer Flagship Sub-Pills + Arc Mode Toggle + Reset */}
+        {/* Row 2: Dual-Layer Sub-Pills / Type Quick Filter + Arc Mode Toggle + Reset */}
         <div className="pointer-events-auto flex items-center justify-between gap-1.5">
           <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
             {!isGlobal ? (
@@ -110,20 +185,77 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
                     key={peer.id}
                     type="button"
                     onClick={() => onSelectCountryAndEntity(peer.countryId, peer.id)}
-                    className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-medium border backdrop-blur-md transition cursor-pointer ${
+                    className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-medium border backdrop-blur-md transition cursor-pointer ${
                       active
                         ? 'bg-cyan-500/25 border-cyan-400/60 text-cyan-100'
                         : 'bg-slate-900/80 border-slate-700/70 text-slate-300'
                     }`}
                   >
-                    {peer.level === 'country' ? '国家整体' : peer.shortName}
+                    {peer.level === 'country'
+                      ? '国家整体'
+                      : `#${peer.top50Rank} ${peer.shortName}`}
                   </button>
                 );
               })
             ) : (
-              <span className="text-[10px] text-slate-300/90 bg-slate-900/75 border border-slate-800 px-2.5 py-1 rounded-full backdrop-blur-md truncate">
-                单指拖拽旋转 · 双指缩放
-              </span>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeSponsorFilter('ALL');
+                    onChangePlanFilter('ALL');
+                  }}
+                  className={`shrink-0 px-2 py-1 rounded-full text-[10px] border cursor-pointer ${
+                    sponsorFilter === 'ALL' && planFilter === 'ALL'
+                      ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                      : 'bg-slate-900/80 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  全类型
+                </button>
+                {(
+                  [
+                    { id: 'Sovereign', label: '主权' },
+                    { id: 'Public', label: '公共' },
+                    { id: 'Corporate', label: '企业' },
+                    { id: 'Independent', label: '独立' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() =>
+                      onChangeSponsorFilter(sponsorFilter === s.id ? 'ALL' : s.id)
+                    }
+                    className={`shrink-0 px-2 py-1 rounded-full text-[10px] border cursor-pointer ${
+                      sponsorFilter === s.id
+                        ? 'bg-amber-500/25 border-amber-400/55 text-amber-200'
+                        : 'bg-slate-900/80 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+                {(
+                  [
+                    { id: 'DB', label: 'DB' },
+                    { id: 'DC', label: 'DC' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onChangePlanFilter(planFilter === p.id ? 'ALL' : p.id)}
+                    className={`shrink-0 px-2 py-1 rounded-full text-[10px] border cursor-pointer ${
+                      planFilter === p.id
+                        ? 'bg-emerald-500/25 border-emerald-400/55 text-emerald-200'
+                        : 'bg-slate-900/80 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </>
             )}
           </div>
 
@@ -171,12 +303,13 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
             {isGlobal ? (
               <>
                 <div className="text-xs font-semibold text-slate-100 truncate">
-                  🌐 全球十大养老金总览 ({currentYear})
+                  {activeTypeFiltered
+                    ? `🏆 筛选 Top50 (${top50Funds.length}家 · ${currentYear})`
+                    : `🌐 全球 22 大养老金市场 (${currentYear})`}
                 </div>
                 <div className="text-[10px] text-slate-400 tabular-nums truncate mt-0.5">
-                  规模{' '}
-                  <b className="text-cyan-300">{formatAumUsd(globalSummary.totalAumBillion)}</b> ·
-                  另类{' '}
+                  规模 <b className="text-cyan-300">{formatAumUsd(globalSummary.totalAumBillion)}</b>{' '}
+                  · 另类{' '}
                   <b className="text-violet-300">
                     {globalSummary.weightedPrivateAltShare.toFixed(1)}%
                   </b>{' '}
@@ -189,13 +322,13 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
             ) : (
               <>
                 <div className="text-xs font-semibold text-slate-100 truncate">
+                  {selectedEntity.top50Rank ? `#${selectedEntity.top50Rank} ` : ''}
                   {selectedEntity.flag} {selectedEntity.shortName} ({currentYear})
                 </div>
                 <div className="text-[10px] text-slate-400 tabular-nums truncate mt-0.5">
                   规模 <b className="text-cyan-300">{formatAumUsd(activeSnap!.aumUsdBillion)}</b> ·
-                  海外{' '}
-                  <b className="text-amber-300">{getOverseasShare(activeSnap!).toFixed(1)}%</b> ·
-                  另类{' '}
+                  海外 <b className="text-amber-300">{getOverseasShare(activeSnap!).toFixed(1)}%</b>{' '}
+                  · 另类{' '}
                   <b className="text-violet-300">
                     {getPrivateAndAltShare(activeSnap!).toFixed(1)}%
                   </b>
@@ -245,6 +378,9 @@ export const MobileCockpitOverlay: React.FC<MobileCockpitOverlayProps> = ({
               selectedCountryId={selectedCountryId}
               selectedEntity={selectedEntity}
               currentYear={currentYear}
+              globeLens={globeLens}
+              sponsorFilter={sponsorFilter}
+              planFilter={planFilter}
               embedded={true}
               onSelectCountryAndEntity={onSelectCountryAndEntity}
               onAfterSelect={() => setSheetOpen(false)}

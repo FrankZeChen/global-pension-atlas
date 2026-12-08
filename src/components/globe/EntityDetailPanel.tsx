@@ -1,8 +1,14 @@
 import React, { useMemo } from 'react';
-import { ArrowUpRight, ArrowDownRight, Sparkles, Building2, Globe2 } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, Sparkles, Building2, Globe2, Trophy } from 'lucide-react';
 import type * as echarts from 'echarts';
-import { PensionEntity } from '../../types/pension';
+import {
+  GlobeLensMode,
+  PensionEntity,
+  PlanType,
+  SponsorType,
+} from '../../types/pension';
 import { ASSET_CLASSES, GOVERNANCE_META } from '../../data/assetClasses';
+import { PLAN_TYPE_META, SPONSOR_META, TAI_2026_BENCHMARKS } from '../../data/pensionTaxonomy';
 import { OUTBOUND_REGIONS, REGION_MAP } from '../../data/regions';
 import {
   YEARS,
@@ -19,6 +25,9 @@ interface EntityDetailPanelProps {
   selectedCountryId: string;
   selectedEntity: PensionEntity | null;
   currentYear: number;
+  globeLens: GlobeLensMode;
+  sponsorFilter: 'ALL' | SponsorType;
+  planFilter: 'ALL' | PlanType;
   embedded?: boolean;
   onSelectCountryAndEntity: (countryId: string, entityId: string) => void;
   onAfterSelect?: () => void;
@@ -29,31 +38,56 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
   selectedCountryId,
   selectedEntity,
   currentYear,
+  globeLens,
+  sponsorFilter,
+  planFilter,
   embedded = false,
   onSelectCountryAndEntity,
   onAfterSelect,
 }) => {
   const isGlobal = selectedCountryId === 'GLOBAL' || !selectedEntity;
+  const isTypeFiltered =
+    globeLens === 'top50' || sponsorFilter !== 'ALL' || planFilter !== 'ALL';
+
+  const matchingTop50 = useMemo(() => {
+    return entities
+      .filter((e) => {
+        if (e.level !== 'institution') return false;
+        if (sponsorFilter !== 'ALL' && e.sponsorType !== sponsorFilter) return false;
+        if (planFilter !== 'ALL' && e.planType !== planFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999));
+  }, [entities, sponsorFilter, planFilter]);
 
   const globalSummary = useMemo(
-    () => computeGlobalCountryAggregate(entities, currentYear),
-    [entities, currentYear],
+    () =>
+      computeGlobalCountryAggregate(
+        entities,
+        currentYear,
+        isTypeFiltered ? matchingTop50 : undefined,
+      ),
+    [entities, currentYear, isTypeFiltered, matchingTop50],
   );
 
   const flagshipRankings = useMemo(() => {
-    return entities
-      .filter((e) => e.level === 'institution')
+    return matchingTop50
       .map((inst) => ({
         entity: inst,
         snap: getSnapshotForYear(inst, currentYear),
       }))
-      .sort((a, b) => b.snap.aumUsdBillion - a.snap.aumUsdBillion)
-      .slice(0, 7);
-  }, [entities, currentYear]);
+      .slice(0, 10);
+  }, [matchingTop50, currentYear]);
 
   const peerEntitiesInCountry = useMemo(() => {
     if (isGlobal || !selectedEntity) return [];
-    return entities.filter((e) => e.countryId === selectedEntity.countryId);
+    return entities
+      .filter((e) => e.countryId === selectedEntity.countryId)
+      .sort((a, b) => {
+        if (a.level === 'country') return -1;
+        if (b.level === 'country') return 1;
+        return (a.top50Rank ?? 999) - (b.top50Rank ?? 999);
+      });
   }, [entities, isGlobal, selectedEntity]);
 
   const assetDonutOption = useMemo<echarts.EChartsOption>(() => {
@@ -125,31 +159,43 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
 
   const containerClass = embedded
     ? 'w-full flex-1 min-h-0 flex flex-col overflow-hidden'
-    : 'glass-panel rounded-2xl w-80 xl:w-[370px] max-h-full flex flex-col overflow-hidden';
+    : 'glass-panel rounded-2xl w-80 xl:w-[375px] max-h-full flex flex-col overflow-hidden';
 
   if (isGlobal) {
     return (
       <aside className={containerClass}>
         <div className="p-4 border-b border-slate-800/80">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Globe2 className="w-4 h-4 text-cyan-300" />
-              <h2 className="text-sm font-semibold text-slate-100">全球十大养老金加权总览</h2>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {isTypeFiltered ? (
+                <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+              ) : (
+                <Globe2 className="w-4 h-4 text-cyan-300 shrink-0" />
+              )}
+              <h2 className="text-sm font-semibold text-slate-100 truncate">
+                {isTypeFiltered
+                  ? `全球 Top 50 筛选汇总 (${matchingTop50.length}家)`
+                  : '全球 22 大养老金市场总览'}
+              </h2>
             </div>
-            <span className="text-xs tabular-nums px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+            <span className="text-xs tabular-nums px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0">
               {currentYear}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            覆盖美、日、挪、加、澳、荷、韩、新、中、英十大养老金体系及 14 家旗舰主权/职业基金。
+            {isTypeFiltered
+              ? `按主体(${sponsorFilter === 'ALL' ? '全部' : SPONSOR_META[sponsorFilter].shortCn})与制度(${planFilter === 'ALL' ? '全部' : planFilter})加权聚合。`
+              : `借鉴 TAI GPAS 2026（P22 $68.3T · P7占91% · DC占63%）与 P&I 全球 Top 50 基金样本。`}
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-3.5">
           {/* KPI Row */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="glass-card rounded-xl p-2.5">
-              <div className="text-[10px] text-slate-400">追踪十国总规模 (AUM)</div>
+              <div className="text-[10px] text-slate-400">
+                {isTypeFiltered ? '所选机构总规模' : '覆盖市场总规模 (AUM)'}
+              </div>
               <div className="text-base font-bold tabular-nums text-cyan-300 mt-0.5">
                 {formatAumUsd(globalSummary.totalAumBillion)}
               </div>
@@ -169,10 +215,45 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
             </div>
           </div>
 
+          {/* TAI 2026 Plan & Sponsor Structure Summary */}
+          {!isTypeFiltered && (
+            <div className="glass-card rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-200">P7 制度演变 & Top 300 结构</span>
+                <span className="text-[10px] text-emerald-300 tabular-nums">
+                  P7 DC占比 {TAI_2026_BENCHMARKS.p7DcSharePct}%
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                <div
+                  className="bg-blue-500"
+                  style={{ width: `${TAI_2026_BENCHMARKS.top300PlanShares.DB}%` }}
+                  title="Top 300 DB 57.8%"
+                />
+                <div
+                  className="bg-emerald-400"
+                  style={{ width: `${TAI_2026_BENCHMARKS.top300PlanShares.DC}%` }}
+                  title="Top 300 DC 28.5%"
+                />
+                <div
+                  className="bg-amber-400"
+                  style={{ width: `${TAI_2026_BENCHMARKS.top300PlanShares.Reserve}%` }}
+                  title="Top 300 Reserve 12.8%"
+                />
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400 tabular-nums">
+                <span>🔵 DB 57.8%</span>
+                <span>🟢 DC 28.5%</span>
+                <span>🟡 储备 12.8%</span>
+                <span>🟣 混合 0.9%</span>
+              </div>
+            </div>
+          )}
+
           {/* Asset Allocation Donut + Legend */}
           <div className="glass-card rounded-xl p-3">
             <div className="text-xs font-semibold text-slate-200 mb-2">
-              {currentYear} 全球加权大类资产结构
+              {currentYear} 加权大类资产结构
             </div>
             <div className="flex items-center gap-3">
               <EChartBox option={assetDonutOption} className="w-28 h-28 shrink-0" />
@@ -210,7 +291,7 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
           {/* Global Regional Distribution */}
           <div className="glass-card rounded-xl p-3">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-200">全球养老金地域配置分布</span>
+              <span className="text-xs font-semibold text-slate-200">地域投资配置流向</span>
               <span className="text-[10px] text-amber-300 tabular-nums">
                 境外 {globalSummary.weightedOverseasShare.toFixed(1)}%
               </span>
@@ -239,14 +320,14 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
             </div>
           </div>
 
-          {/* Flagship Institutions Quick Jump Leaderboard */}
+          {/* Top 50 Quick Jump Leaderboard */}
           <div className="glass-card rounded-xl p-3">
             <div className="text-xs font-semibold text-slate-200 mb-2 flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-cyan-300" />
-              代表性旗舰机构规模榜 (点击飞向该机构)
+              全球 Top 50 旗舰机构 (点击飞向该机构)
             </div>
             <div className="space-y-1.5">
-              {flagshipRankings.map(({ entity, snap }, i) => (
+              {flagshipRankings.map(({ entity, snap }) => (
                 <button
                   key={entity.id}
                   type="button"
@@ -256,8 +337,10 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
                   }}
                   className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/90 border border-slate-800 hover:border-cyan-500/40 transition text-left cursor-pointer"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[10px] tabular-nums text-slate-500 w-3">{i + 1}</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[10px] font-bold tabular-nums text-amber-300 w-5">
+                      #{entity.top50Rank}
+                    </span>
                     <span>{entity.flag}</span>
                     <span className="text-[11px] font-medium text-slate-200 truncate">
                       {entity.shortName}
@@ -268,7 +351,7 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
                       {formatAumUsd(snap.aumUsdBillion)}
                     </span>
                     <span className="text-slate-500 ml-1.5 text-[10px]">
-                      另类 {getPrivateAndAltShare(snap).toFixed(0)}%
+                      {entity.planType}
                     </span>
                   </div>
                 </button>
@@ -292,6 +375,8 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
   const privAlt = getPrivateAndAltShare(snap);
   const privAltDelta = privAlt - getPrivateAndAltShare(base2015);
   const govMeta = GOVERNANCE_META[selectedEntity.governanceModel];
+  const sponsorMeta = SPONSOR_META[selectedEntity.sponsorType];
+  const planMeta = PLAN_TYPE_META[selectedEntity.planType];
 
   const focusedContainerClass = embedded
     ? 'w-full flex-1 min-h-0 flex flex-col overflow-hidden'
@@ -306,15 +391,19 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xl leading-none">{selectedEntity.flag}</span>
               <h2 className="text-sm font-semibold text-slate-100 truncate">
+                {selectedEntity.top50Rank ? `#${selectedEntity.top50Rank} ` : ''}
                 {selectedEntity.nameCn}
               </h2>
             </div>
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className={`text-[10px] px-2 py-0.5 rounded-full border ${govMeta.bgClass}`}>
-                {govMeta.labelCn}
+            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${sponsorMeta.bgClass}`}>
+                {sponsorMeta.shortCn}
               </span>
-              <span className="text-[10px] text-slate-400 truncate">
-                {selectedEntity.pillarType}
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${planMeta.bgClass}`}>
+                {planMeta.shortCn}
+              </span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${govMeta.bgClass}`}>
+                {govMeta.badgeCn}
               </span>
             </div>
           </div>
@@ -323,8 +412,8 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
           </span>
         </div>
 
-        {/* Country vs Flagships Quick Switcher */}
-        <div className="flex items-center gap-1 flex-wrap">
+        {/* Country vs Top 50 Flagships Scrollable Switcher */}
+        <div className="max-h-20 overflow-y-auto custom-scroll flex items-center gap-1 flex-wrap">
           {peerEntitiesInCountry.map((peer) => {
             const active = peer.id === selectedEntity.id;
             return (
@@ -338,7 +427,9 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
                     : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {peer.level === 'country' ? '国家整体' : peer.shortName}
+                {peer.level === 'country'
+                  ? '国家整体'
+                  : `#${peer.top50Rank} ${peer.shortName}`}
               </button>
             );
           })}
@@ -398,6 +489,32 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
             </div>
           </div>
         </div>
+
+        {/* GPAS 2026 Country DC vs DB & GDP Depth Bar */}
+        {selectedEntity.level === 'country' && selectedEntity.dcSharePct !== undefined && (
+          <div className="glass-card rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-200">GPAS 2026 制度结构 (DC vs DB)</span>
+              {selectedEntity.gdpSharePct !== undefined && (
+                <span className="text-[10px] tabular-nums text-cyan-300">
+                  资产/GDP: {selectedEntity.gdpSharePct}%
+                </span>
+              )}
+            </div>
+            <div className="h-2 rounded-full bg-blue-500/60 overflow-hidden flex">
+              <div
+                className="bg-emerald-400 h-full"
+                style={{ width: `${selectedEntity.dcSharePct}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-400 tabular-nums">
+              <span className="text-emerald-300">DC 确定缴费 {selectedEntity.dcSharePct}%</span>
+              <span className="text-blue-300">
+                DB/混合 {(100 - selectedEntity.dcSharePct).toFixed(0)}%
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Asset Class Breakdown */}
         <div className="glass-card rounded-xl p-3">

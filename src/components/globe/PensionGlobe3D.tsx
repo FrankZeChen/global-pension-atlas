@@ -6,9 +6,13 @@ import countries110m from 'world-atlas/countries-110m.json';
 import { RotateCcw, Play, Pause, Compass } from 'lucide-react';
 import {
   ArcVisualizationMode,
+  GlobeLensMode,
   PensionEntity,
+  PlanType,
   RegionKey,
+  SponsorType,
 } from '../../types/pension';
+import { SPONSOR_META } from '../../data/pensionTaxonomy';
 import {
   GLOBE_RADIUS,
   GeoFeature,
@@ -35,11 +39,15 @@ interface PensionGlobe3DProps {
   selectedEntity: PensionEntity | null;
   currentYear: number;
   arcMode: ArcVisualizationMode;
+  globeLens: GlobeLensMode;
+  sponsorFilter: 'ALL' | SponsorType;
+  planFilter: 'ALL' | PlanType;
   autoRotate: boolean;
   resetSignal: number;
   onToggleAutoRotate: () => void;
   onChangeArcMode: (mode: ArcVisualizationMode) => void;
   onSelectCountry: (countryId: string) => void;
+  onSelectCountryAndEntity: (countryId: string, entityId: string) => void;
 }
 
 interface ArcItem {
@@ -76,11 +84,15 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
   selectedEntity,
   currentYear,
   arcMode,
+  globeLens,
+  sponsorFilter,
+  planFilter,
   autoRotate,
   resetSignal,
   onToggleAutoRotate,
   onChangeArcMode,
   onSelectCountry,
+  onSelectCountryAndEntity,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -95,10 +107,50 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
   const onSelectCountryRef = useRef(onSelectCountry);
   onSelectCountryRef.current = onSelectCountry;
 
+  const onSelectEntityRef = useRef(onSelectCountryAndEntity);
+  onSelectEntityRef.current = onSelectCountryAndEntity;
+
   const countries = useMemo(
     () => entities.filter((e) => e.level === 'country'),
     [entities],
   );
+
+  const showTop50Beacons =
+    globeLens === 'top50' || sponsorFilter !== 'ALL' || planFilter !== 'ALL';
+
+  const matchingTop50 = useMemo(() => {
+    return entities
+      .filter((e) => {
+        if (e.level !== 'institution') return false;
+        if (sponsorFilter !== 'ALL' && e.sponsorType !== sponsorFilter) return false;
+        if (planFilter !== 'ALL' && e.planType !== planFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999));
+  }, [entities, sponsorFilter, planFilter]);
+
+  // Entities whose 3D beacons & pillars are rendered on the globe
+  const beaconEntities = useMemo(() => {
+    if (showTop50Beacons) return matchingTop50;
+    return [...countries].sort(
+      (a, b) =>
+        getSnapshotForYear(b, currentYear).aumUsdBillion -
+        getSnapshotForYear(a, currentYear).aumUsdBillion,
+    );
+  }, [showTop50Beacons, matchingTop50, countries, currentYear]);
+
+  // Cap floating HTML labels to Top 12 + currently selected entity to keep the globe uncluttered
+  const labeledEntities = useMemo(() => {
+    const top12 = beaconEntities.slice(0, 12);
+    const ids = new Set(top12.map((e) => e.id));
+    if (selectedEntity && beaconEntities.some((e) => e.id === selectedEntity.id)) {
+      if (!ids.has(selectedEntity.id)) top12.push(selectedEntity);
+    } else if (selectedCountryId !== 'GLOBAL' && !showTop50Beacons) {
+      const c = countries.find((item) => item.countryId === selectedCountryId);
+      if (c && !ids.has(c.id)) top12.push(c);
+    }
+    return top12;
+  }, [beaconEntities, selectedEntity, selectedCountryId, showTop50Beacons, countries]);
 
   const trackedIsoSet = useMemo(
     () => new Set(countries.map((c) => c.isoNumeric)),
@@ -113,7 +165,11 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
 
   const activeArcs = useMemo<ArcItem[]>(() => {
     if (selectedCountryId === 'GLOBAL' || !selectedEntity) {
-      const globalAgg = computeGlobalCountryAggregate(entities, currentYear);
+      const globalAgg = computeGlobalCountryAggregate(
+        entities,
+        currentYear,
+        showTop50Beacons ? matchingTop50 : undefined,
+      );
       return globalAgg.topCrossBorderCorridors.map((c, idx) => {
         const target = getOutboundTargetCoords(c.fromEntity.countryId, c.regionKey);
         const isGain = c.deltaVs2015 >= 0;
@@ -127,7 +183,7 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
               : '#22d3ee';
 
         return {
-          id: `global-${c.fromEntity.countryId}-${c.regionKey}`,
+          id: `global-${c.fromEntity.id}-${c.regionKey}`,
           labelCn: `${c.fromEntity.shortName} → ${REGION_MAP[c.regionKey].shortCn}`,
           subLabel: `${c.weightPct.toFixed(1)}% · $${c.amountUsdBillion.toFixed(0)}B`,
           color,
@@ -405,8 +461,14 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObjects(sceneRef.current.beaconMeshes, false);
       if (hits.length > 0) {
-        const cid = hits[0].object.userData?.countryId as string | undefined;
-        if (cid) {
+        const { countryId: cid, entityId: eid, level } = hits[0].object.userData as {
+          countryId?: string;
+          entityId?: string;
+          level?: 'country' | 'institution';
+        };
+        if (cid && eid && level === 'institution') {
+          onSelectEntityRef.current(cid, eid);
+        } else if (cid) {
           onSelectCountryRef.current(cid);
         }
       }
@@ -624,25 +686,31 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
     state.pulses = [];
     const nextAnchors: HudAnchor[] = [];
 
-    // Country AUM Pillars + Clickable Beacons
-    for (const country of countries) {
-      const snap = getSnapshotForYear(country, currentYear);
-      const isSelected = selectedCountryId === country.countryId;
-      const surfacePos = latLngToVector3(country.lat, country.lng, GLOBE_RADIUS * 1.003);
+    const labeledIdSet = new Set(labeledEntities.map((e) => e.id));
+
+    // AUM Pillars + Clickable Beacons (either 22 Countries or matching Top 50 Funds)
+    for (const item of beaconEntities) {
+      const snap = getSnapshotForYear(item, currentYear);
+      const isSelected = showTop50Beacons
+        ? selectedEntity?.id === item.id
+        : selectedCountryId === item.countryId;
+      const surfacePos = latLngToVector3(item.lat, item.lng, GLOBE_RADIUS * 1.003);
       const normal = surfacePos.clone().normalize();
+      const baseColor = showTop50Beacons ? SPONSOR_META[item.sponsorType].color : '#22d3ee';
 
       // Pillar height scales smoothly with sqrt(AUM)
-      const pillarHeight = Math.max(3.5, Math.min(28, Math.sqrt(snap.aumUsdBillion) * 0.14));
+      const scaleFactor = showTop50Beacons ? 0.42 : 0.14;
+      const pillarHeight = Math.max(3.5, Math.min(28, Math.sqrt(snap.aumUsdBillion) * scaleFactor));
       const pillarGeo = new THREE.CylinderGeometry(
-        isSelected ? 0.85 : 0.55,
-        isSelected ? 1.2 : 0.8,
+        isSelected ? 0.85 : 0.48,
+        isSelected ? 1.2 : 0.72,
         pillarHeight,
         12,
       );
       const pillarMat = new THREE.MeshBasicMaterial({
-        color: isSelected ? '#fbbf24' : '#22d3ee',
+        color: isSelected ? '#fbbf24' : baseColor,
         transparent: true,
-        opacity: isSelected ? 0.92 : 0.65,
+        opacity: isSelected ? 0.95 : 0.68,
       });
       const pillar = new THREE.Mesh(pillarGeo, pillarMat);
       pillar.position.copy(surfacePos).addScaledVector(normal, pillarHeight / 2);
@@ -650,38 +718,44 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
       state.pillarsGroup.add(pillar);
 
       // Clickable beacon sphere at pillar tip
-      const beaconGeo = new THREE.SphereGeometry(isSelected ? 2.4 : 1.75, 16, 16);
+      const beaconGeo = new THREE.SphereGeometry(isSelected ? 2.4 : 1.55, 16, 16);
       const beaconMat = new THREE.MeshBasicMaterial({
-        color: isSelected ? '#fde047' : '#67e8f9',
+        color: isSelected ? '#fde047' : baseColor,
       });
       const beacon = new THREE.Mesh(beaconGeo, beaconMat);
       const tipPos = surfacePos.clone().addScaledVector(normal, pillarHeight + 0.5);
       beacon.position.copy(tipPos);
-      beacon.userData = { countryId: country.countryId };
+      beacon.userData = {
+        countryId: item.countryId,
+        entityId: item.id,
+        level: item.level,
+      };
       state.pillarsGroup.add(beacon);
       state.beaconMeshes.push(beacon);
 
-      // Base ring halo on country surface
+      // Base ring halo on surface
       const ringGeo = new THREE.RingGeometry(
-        isSelected ? 2.8 : 1.6,
-        isSelected ? 4.2 : 2.3,
+        isSelected ? 2.8 : 1.4,
+        isSelected ? 4.2 : 2.1,
         32,
       );
       const ringMat = new THREE.MeshBasicMaterial({
-        color: isSelected ? '#fbbf24' : '#38bdf8',
+        color: isSelected ? '#fbbf24' : baseColor,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: isSelected ? 0.8 : 0.4,
+        opacity: isSelected ? 0.85 : 0.4,
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.copy(surfacePos).addScaledVector(normal, 0.35);
       ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
       state.pillarsGroup.add(ring);
 
-      nextAnchors.push({
-        id: country.countryId,
-        pos: tipPos.clone().addScaledVector(normal, 2.2),
-      });
+      if (labeledIdSet.has(item.id)) {
+        nextAnchors.push({
+          id: item.id,
+          pos: tipPos.clone().addScaledVector(normal, 2.2),
+        });
+      }
     }
 
     // Domestic retention ring if focused on a specific entity
@@ -778,7 +852,15 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
 
     pulseGeoBase.dispose();
     state.hudAnchors = nextAnchors;
-  }, [countries, selectedCountryId, selectedEntity, currentYear, activeArcs]);
+  }, [
+    beaconEntities,
+    labeledEntities,
+    showTop50Beacons,
+    selectedCountryId,
+    selectedEntity,
+    currentYear,
+    activeArcs,
+  ]);
 
   const handleResetCamera = () => {
     const state = sceneRef.current;
@@ -895,19 +977,27 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
         )}
       </div>
 
-      {/* 3D Projected HTML Country Labels */}
+      {/* 3D Projected HTML Country / Top 50 Labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
-        {countries.map((c) => {
-          const snap = getSnapshotForYear(c, currentYear);
-          const isSelected = selectedCountryId === c.countryId;
+        {labeledEntities.map((item) => {
+          const snap = getSnapshotForYear(item, currentYear);
+          const isSelected = showTop50Beacons
+            ? selectedEntity?.id === item.id
+            : selectedCountryId === item.countryId;
           return (
             <div
-              key={c.countryId}
+              key={item.id}
               ref={(el) => {
-                if (el) labelRefs.current.set(c.countryId, el);
-                else labelRefs.current.delete(c.countryId);
+                if (el) labelRefs.current.set(item.id, el);
+                else labelRefs.current.delete(item.id);
               }}
-              onClick={() => onSelectCountry(c.countryId)}
+              onClick={() => {
+                if (item.level === 'institution') {
+                  onSelectCountryAndEntity(item.countryId, item.id);
+                } else {
+                  onSelectCountry(item.countryId);
+                }
+              }}
               style={{ opacity: 0, willChange: 'transform, opacity' }}
               className={`absolute top-0 left-0 cursor-pointer rounded-md px-2 py-1 text-[11px] leading-tight transition-colors border backdrop-blur-md shadow-lg ${
                 isSelected
@@ -916,8 +1006,11 @@ export const PensionGlobe3D: React.FC<PensionGlobe3DProps> = ({
               }`}
             >
               <div className="flex items-center gap-1 whitespace-nowrap font-semibold">
-                <span>{c.flag}</span>
-                <span>{c.shortName.replace('整体', '')}</span>
+                {item.top50Rank && (
+                  <span className="text-[9px] text-amber-300 font-bold">#{item.top50Rank}</span>
+                )}
+                <span>{item.flag}</span>
+                <span>{item.shortName.replace('整体', '')}</span>
                 <span
                   className={`${
                     isSelected ? 'inline' : 'hidden sm:inline'

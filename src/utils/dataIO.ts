@@ -7,7 +7,7 @@ import {
   YearlyAllocation,
 } from '../types/pension';
 
-export const STORAGE_KEY = 'global_pension_atlas_dataset_v1';
+export const STORAGE_KEY = 'global_pension_atlas_dataset_v2_gpas2026';
 
 const ASSET_KEYS: AssetClassKey[] = [
   'publicEquity',
@@ -68,8 +68,13 @@ export function exportDatasetAsJson(entities: PensionEntity[]): void {
 const CSV_HEADERS = [
   'entityId',
   'countryId',
+  'countryNameCn',
   'isoNumeric',
   'level',
+  'top50Rank',
+  'sponsorType',
+  'planType',
+  'marketGroup',
   'nameCn',
   'shortName',
   'governanceModel',
@@ -106,8 +111,13 @@ export function exportDatasetAsCsv(entities: PensionEntity[]): void {
         [
           e.id,
           e.countryId,
+          e.countryNameCn,
           e.isoNumeric,
           e.level,
+          e.top50Rank ?? '',
+          e.sponsorType,
+          e.planType,
+          e.marketGroup ?? '',
           e.nameCn,
           e.shortName,
           e.governanceModel,
@@ -326,6 +336,10 @@ export function importFromCsvText(
       entity = {
         id: entityId,
         countryId,
+        countryNameCn:
+          colIdx('countryNameCn') !== -1 && cells[colIdx('countryNameCn')]
+            ? cells[colIdx('countryNameCn')]
+            : baseCountry?.countryNameCn || countryId,
         isoNumeric:
           colIdx('isoNumeric') !== -1 && cells[colIdx('isoNumeric')]
             ? cells[colIdx('isoNumeric')]
@@ -334,6 +348,22 @@ export function importFromCsvText(
           colIdx('level') !== -1 && cells[colIdx('level')] === 'country'
             ? 'country'
             : 'institution',
+        top50Rank:
+          colIdx('top50Rank') !== -1 && cells[colIdx('top50Rank')]
+            ? Number(cells[colIdx('top50Rank')])
+            : undefined,
+        sponsorType:
+          (colIdx('sponsorType') !== -1 && cells[colIdx('sponsorType')]
+            ? (cells[colIdx('sponsorType')] as PensionEntity['sponsorType'])
+            : undefined) || 'Public',
+        planType:
+          (colIdx('planType') !== -1 && cells[colIdx('planType')]
+            ? (cells[colIdx('planType')] as PensionEntity['planType'])
+            : undefined) || 'DB',
+        marketGroup:
+          colIdx('marketGroup') !== -1 && cells[colIdx('marketGroup')]
+            ? (cells[colIdx('marketGroup')] as PensionEntity['marketGroup'])
+            : undefined,
         nameCn: colIdx('nameCn') !== -1 && cells[colIdx('nameCn')] ? cells[colIdx('nameCn')] : entityId,
         nameEn: entityId,
         shortName:

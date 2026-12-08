@@ -3,6 +3,7 @@ import type * as echarts from 'echarts';
 import { GitCompareArrows, Layers, Globe2, TrendingUp } from 'lucide-react';
 import { PensionEntity } from '../../types/pension';
 import { ASSET_CLASSES, GOVERNANCE_META } from '../../data/assetClasses';
+import { PLAN_TYPE_META, SPONSOR_META } from '../../data/pensionTaxonomy';
 import { REGIONS } from '../../data/regions';
 import {
   YEARS,
@@ -254,16 +255,27 @@ export const TrendsView: React.FC<TrendsViewProps> = ({ entities, initialEntityI
               onChange={(e) => setPrimaryId(e.target.value)}
               className="w-full sm:w-auto max-w-full bg-slate-900 border border-cyan-500/40 rounded-xl px-3 py-1.5 text-xs text-slate-100 outline-none cursor-pointer"
             >
-              <optgroup label="旗舰机构 (14家)">
+              <optgroup label="全球 Top 1–20 养老基金">
                 {entities
-                  .filter((e) => e.level === 'institution')
+                  .filter((e) => e.level === 'institution' && (e.top50Rank ?? 999) <= 20)
+                  .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999))
                   .map((e) => (
                     <option key={e.id} value={e.id}>
-                      {e.flag} {e.nameCn}
+                      #{e.top50Rank} {e.flag} {e.shortName} ({e.countryNameCn})
                     </option>
                   ))}
               </optgroup>
-              <optgroup label="国家宏观层面 (10国)">
+              <optgroup label="全球 Top 21–50 养老基金">
+                {entities
+                  .filter((e) => e.level === 'institution' && (e.top50Rank ?? 999) > 20)
+                  .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999))
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      #{e.top50Rank} {e.flag} {e.shortName} ({e.countryNameCn})
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="22大国家宏观市场 (P7 / P22)">
                 {entities
                   .filter((e) => e.level === 'country')
                   .map((e) => (
@@ -293,7 +305,26 @@ export const TrendsView: React.FC<TrendsViewProps> = ({ entities, initialEntityI
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+          {primary.top50Rank && (
+            <span className="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 font-bold">
+              Top #{primary.top50Rank}
+            </span>
+          )}
+          <span
+            className={`px-2 py-1 rounded-full border ${
+              SPONSOR_META[primary.sponsorType].bgClass
+            }`}
+          >
+            {SPONSOR_META[primary.sponsorType].shortCn}
+          </span>
+          <span
+            className={`px-2 py-1 rounded-full border ${
+              PLAN_TYPE_META[primary.planType].bgClass
+            }`}
+          >
+            {PLAN_TYPE_META[primary.planType].shortCn}
+          </span>
           <span
             className={`px-2.5 py-1 rounded-full border ${
               GOVERNANCE_META[primary.governanceModel].bgClass

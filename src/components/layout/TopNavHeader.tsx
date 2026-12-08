@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Globe2, BarChart3, TrendingUp, Database } from 'lucide-react';
+import { Globe2, Trophy, BarChart3, TrendingUp, Database } from 'lucide-react';
 import { PensionEntity, ViewMode } from '../../types/pension';
 import { computeGlobalCountryAggregate, formatAumUsd } from '../../utils/analytics';
 
@@ -23,15 +23,21 @@ const NAV_TABS: Array<{
     icon: <Globe2 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
   },
   {
+    id: 'top50',
+    label: 'Top 50 与资产类型',
+    shortLabel: 'Top50',
+    icon: <Trophy className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
+  },
+  {
     id: 'comparison',
-    label: '多国与机构横向对比',
-    shortLabel: '横向对比',
+    label: '多维横向对比',
+    shortLabel: '对比',
     icon: <BarChart3 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
   },
   {
     id: 'trends',
-    label: '十年配置迁移趋势',
-    shortLabel: '十年趋势',
+    label: '十年迁移趋势',
+    shortLabel: '趋势',
     icon: <TrendingUp className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
   },
   {
@@ -85,8 +91,8 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
         </div>
       </div>
 
-      {/* Center View Tabs (4-col labeled grid on mobile, inline flex on md+) */}
-      <nav className="grid grid-cols-4 md:flex items-center gap-1 bg-slate-900/80 border border-slate-800 rounded-xl p-1">
+      {/* Center View Tabs (5-col labeled grid on mobile, inline flex on md+) */}
+      <nav className="grid grid-cols-5 md:flex items-center gap-1 bg-slate-900/80 border border-slate-800 rounded-xl p-1">
         {NAV_TABS.map((tab) => {
           const active = activeView === tab.id;
           return (
@@ -94,7 +100,7 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
               key={tab.id}
               type="button"
               onClick={() => onChangeView(tab.id)}
-              className={`flex items-center justify-center gap-1 md:gap-1.5 px-1.5 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1 md:gap-1.5 px-1 md:px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                 active
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
@@ -111,7 +117,7 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
       {/* Right Global Year KPI Strip (Desktop XL) */}
       <div className="hidden xl:flex items-center gap-4 text-xs">
         <div className="flex flex-col items-end">
-          <span className="text-[10px] text-slate-400">{currentYear} 样本十国总资产</span>
+          <span className="text-[10px] text-slate-400">{currentYear} 覆盖22国总资产</span>
           <span className="tabular-nums font-semibold text-cyan-300">
             {formatAumUsd(globalStats.totalAumBillion)}
           </span>

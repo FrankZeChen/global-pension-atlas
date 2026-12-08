@@ -64,8 +64,9 @@ export interface GlobalMacroSummary {
 export function computeGlobalCountryAggregate(
   entities: PensionEntity[],
   year: number,
+  subsetOverride?: PensionEntity[],
 ): GlobalMacroSummary {
-  const countries = entities.filter((e) => e.level === 'country');
+  const countries = subsetOverride ?? entities.filter((e) => e.level === 'country');
   let totalAum = 0;
   let totalAum2015 = 0;
 

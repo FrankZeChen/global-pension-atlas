@@ -1,7 +1,10 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import {
   ArcVisualizationMode,
+  GlobeLensMode,
   PensionEntity,
+  PlanType,
+  SponsorType,
   ViewMode,
 } from './types/pension';
 import {
@@ -16,6 +19,11 @@ import { CountrySelectorRail } from './components/globe/CountrySelectorRail';
 import { EntityDetailPanel } from './components/globe/EntityDetailPanel';
 import { MobileCockpitOverlay } from './components/globe/MobileCockpitOverlay';
 
+const Top50AndTypesView = lazy(() =>
+  import('./components/views/Top50AndTypesView').then((m) => ({
+    default: m.Top50AndTypesView,
+  })),
+);
 const ComparisonView = lazy(() =>
   import('./components/views/ComparisonView').then((m) => ({ default: m.ComparisonView })),
 );
@@ -33,6 +41,9 @@ export function App() {
   const [selectedEntityId, setSelectedEntityId] = useState<string>('USA_MACRO');
   const [currentYear, setCurrentYear] = useState<number>(2025);
   const [arcMode, setArcMode] = useState<ArcVisualizationMode>('weight');
+  const [globeLens, setGlobeLens] = useState<GlobeLensMode>('countries');
+  const [sponsorFilter, setSponsorFilter] = useState<'ALL' | SponsorType>('ALL');
+  const [planFilter, setPlanFilter] = useState<'ALL' | PlanType>('ALL');
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [resetSignal, setResetSignal] = useState<number>(0);
 
@@ -52,9 +63,9 @@ export function App() {
   const handleSelectCountry = useCallback(
     (countryId: string) => {
       setSelectedCountryId(countryId);
-      const firstFlagship = entities.find(
-        (e) => e.countryId === countryId && e.level === 'institution',
-      );
+      const firstFlagship = entities
+        .filter((e) => e.countryId === countryId && e.level === 'institution')
+        .sort((a, b) => (a.top50Rank ?? 999) - (b.top50Rank ?? 999))[0];
       const macro = entities.find(
         (e) => e.countryId === countryId && e.level === 'country',
       );
@@ -101,20 +112,30 @@ export function App() {
             selectedEntity={selectedEntity}
             currentYear={currentYear}
             arcMode={arcMode}
+            globeLens={globeLens}
+            sponsorFilter={sponsorFilter}
+            planFilter={planFilter}
             autoRotate={autoRotate}
             resetSignal={resetSignal}
             onToggleAutoRotate={() => setAutoRotate((prev) => !prev)}
             onChangeArcMode={setArcMode}
             onSelectCountry={handleSelectCountry}
+            onSelectCountryAndEntity={handleSelectCountryAndEntity}
           />
 
-          {/* Mobile & Tablet Cockpit Overlay (Top Country Strip + Bottom Sheet Inspector) */}
+          {/* Mobile & Tablet Cockpit Overlay (Top Country/Top50 Strip + Bottom Sheet Inspector) */}
           <MobileCockpitOverlay
             entities={entities}
             selectedCountryId={selectedCountryId}
             selectedEntity={selectedEntity}
             currentYear={currentYear}
             arcMode={arcMode}
+            globeLens={globeLens}
+            sponsorFilter={sponsorFilter}
+            planFilter={planFilter}
+            onChangeGlobeLens={setGlobeLens}
+            onChangeSponsorFilter={setSponsorFilter}
+            onChangePlanFilter={setPlanFilter}
             onChangeArcMode={setArcMode}
             onResetCamera={() => setResetSignal((n) => n + 1)}
             onSelectGlobal={handleSelectGlobal}
@@ -122,7 +143,7 @@ export function App() {
             onSelectCountryAndEntity={handleSelectCountryAndEntity}
           />
 
-          {/* Left Floating Country & Institution Selector (Desktop/Tablet md+) */}
+          {/* Left Floating 22-Market & Top 50 Selector (Desktop/Tablet md+) */}
           <div className="pointer-events-none absolute top-4 bottom-24 left-4 z-20 hidden md:flex">
             <div className="pointer-events-auto h-full">
               <CountrySelectorRail
@@ -130,9 +151,16 @@ export function App() {
                 selectedCountryId={selectedCountryId}
                 selectedEntityId={selectedEntityId}
                 currentYear={currentYear}
+                globeLens={globeLens}
+                sponsorFilter={sponsorFilter}
+                planFilter={planFilter}
+                onChangeGlobeLens={setGlobeLens}
+                onChangeSponsorFilter={setSponsorFilter}
+                onChangePlanFilter={setPlanFilter}
                 onSelectGlobal={handleSelectGlobal}
                 onSelectCountry={handleSelectCountry}
                 onSelectEntity={setSelectedEntityId}
+                onSelectCountryAndEntity={handleSelectCountryAndEntity}
               />
             </div>
           </div>
@@ -145,6 +173,9 @@ export function App() {
                 selectedCountryId={selectedCountryId}
                 selectedEntity={selectedEntity}
                 currentYear={currentYear}
+                globeLens={globeLens}
+                sponsorFilter={sponsorFilter}
+                planFilter={planFilter}
                 onSelectCountryAndEntity={handleSelectCountryAndEntity}
               />
             </div>
@@ -167,6 +198,15 @@ export function App() {
             </div>
           }
         >
+          {activeView === 'top50' && (
+            <Top50AndTypesView
+              entities={entities}
+              currentYear={currentYear}
+              onChangeYear={setCurrentYear}
+              onJumpToGlobeEntity={handleSelectCountryAndEntity}
+            />
+          )}
+
           {activeView === 'comparison' && (
             <ComparisonView
               entities={entities}

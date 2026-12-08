@@ -1,8 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import type * as echarts from 'echarts';
 import { SlidersHorizontal, ArrowUpDown } from 'lucide-react';
-import { GovernanceModel, PensionEntity } from '../../types/pension';
+import {
+  GovernanceModel,
+  PensionEntity,
+  PlanType,
+  SponsorType,
+} from '../../types/pension';
 import { ASSET_CLASSES, GOVERNANCE_META } from '../../data/assetClasses';
+import { SPONSOR_META } from '../../data/pensionTaxonomy';
 import { REGIONS } from '../../data/regions';
 import {
   formatAumUsd,
@@ -22,6 +28,7 @@ interface ComparisonViewProps {
 }
 
 type SortKey = 'aum' | 'privateAlt' | 'overseas' | 'publicEquity';
+type ScopeMode = 'top20' | 'top50' | 'country';
 
 export const ComparisonView: React.FC<ComparisonViewProps> = ({
   entities,
@@ -30,12 +37,24 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
   onJumpToGlobeEntity,
 }) => {
   const isMobile = useIsMobile();
-  const [levelMode, setLevelMode] = useState<'institution' | 'country'>('institution');
+  const [scopeMode, setScopeMode] = useState<ScopeMode>('top20');
+  const [sponsorFilter, setSponsorFilter] = useState<'ALL' | SponsorType>('ALL');
+  const [planFilter, setPlanFilter] = useState<'ALL' | PlanType>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('aum');
   const [show2015Trails, setShow2015Trails] = useState(true);
 
   const items = useMemo(() => {
-    const filtered = entities.filter((e) => e.level === levelMode);
+    const filtered = entities.filter((e) => {
+      if (scopeMode === 'country') {
+        if (e.level !== 'country') return false;
+      } else {
+        if (e.level !== 'institution') return false;
+        if (scopeMode === 'top20' && (e.top50Rank ?? 999) > 20) return false;
+      }
+      if (sponsorFilter !== 'ALL' && e.sponsorType !== sponsorFilter) return false;
+      if (planFilter !== 'ALL' && e.planType !== planFilter) return false;
+      return true;
+    });
     return filtered.sort((a, b) => {
       const sa = getSnapshotForYear(a, currentYear);
       const sb = getSnapshotForYear(b, currentYear);
@@ -44,7 +63,7 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
       if (sortBy === 'overseas') return getOverseasShare(sb) - getOverseasShare(sa);
       return sb.assetAllocation.publicEquity - sa.assetAllocation.publicEquity;
     });
-  }, [entities, levelMode, sortBy, currentYear]);
+  }, [entities, scopeMode, sponsorFilter, planFilter, sortBy, currentYear]);
 
   // Chart 1: 100% Stacked Horizontal Bar of Asset Classes
   const stackedAssetOption = useMemo<echarts.EChartsOption>(() => {
@@ -107,7 +126,7 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
         },
         symbolSize: (val: number[]) => Math.max(12, Math.min(44, Math.sqrt(val[2]) * 0.42)),
         label: {
-          show: true,
+          show: items.length <= 24,
           position: 'top',
           formatter: (p: { data?: unknown }) => {
             const arr = p.data as [number, number, number, string];
@@ -211,27 +230,62 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
           <div className="glass-card rounded-xl p-1 flex items-center gap-1 text-xs">
             <button
               type="button"
-              onClick={() => setLevelMode('institution')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-                levelMode === 'institution'
+              onClick={() => setScopeMode('top20')}
+              className={`px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                scopeMode === 'top20'
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              旗舰养老金机构 (14家)
+              Top 20 旗舰
             </button>
             <button
               type="button"
-              onClick={() => setLevelMode('country')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
-                levelMode === 'country'
+              onClick={() => setScopeMode('top50')}
+              className={`px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                scopeMode === 'top50'
                   ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              国家宏观层面 (10国)
+              Top 50 全部
+            </button>
+            <button
+              type="button"
+              onClick={() => setScopeMode('country')}
+              className={`px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                scopeMode === 'country'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              22大国家市场
             </button>
           </div>
+
+          <select
+            value={sponsorFilter}
+            onChange={(e) => setSponsorFilter(e.target.value as 'ALL' | SponsorType)}
+            className="glass-card rounded-xl px-2.5 py-1.5 text-xs text-slate-100 outline-none cursor-pointer bg-slate-900"
+          >
+            <option value="ALL">全部发起主体</option>
+            <option value="Sovereign">主权基金</option>
+            <option value="Public">公共养老</option>
+            <option value="Corporate">企业计划</option>
+            <option value="Independent">独立/行业</option>
+          </select>
+
+          <select
+            value={planFilter}
+            onChange={(e) => setPlanFilter(e.target.value as 'ALL' | PlanType)}
+            className="glass-card rounded-xl px-2.5 py-1.5 text-xs text-slate-100 outline-none cursor-pointer bg-slate-900"
+          >
+            <option value="ALL">全部制度类型</option>
+            <option value="DB">DB 给付型</option>
+            <option value="DC">DC 缴费型</option>
+            <option value="Reserve">储备基金</option>
+            <option value="Hybrid">混合型</option>
+          </select>
 
           <div className="glass-card rounded-xl px-3 py-1.5 flex items-center gap-2 text-xs">
             <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
@@ -278,7 +332,18 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
               </p>
             </div>
           </div>
-          <EChartBox option={stackedAssetOption} className="w-full h-[350px] sm:h-[430px]" />
+          <EChartBox
+            option={stackedAssetOption}
+            className="w-full"
+            style={{
+              height:
+                items.length > 25
+                  ? `${Math.max(460, items.length * 24 + 90)}px`
+                  : isMobile
+                    ? '360px'
+                    : '430px',
+            }}
+          />
         </div>
 
         <div className="glass-card rounded-2xl p-4">
@@ -315,6 +380,7 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
                 <th className="sticky left-0 z-10 bg-[#0a1324] py-2.5 px-3 font-medium whitespace-nowrap">
                   机构 / 国家
                 </th>
+                <th className="py-2.5 px-2 font-medium">主体 / 制度</th>
                 <th className="py-2.5 px-2 font-medium">治理模式</th>
                 <th className="py-2.5 px-2 font-medium text-right">规模 AUM</th>
                 {REGIONS.map((r) => (
@@ -338,6 +404,15 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
                     <td className="sticky left-0 z-10 bg-[#0a1324] py-2 px-3 font-medium text-slate-100 whitespace-nowrap">
                       <span className="mr-1.5">{e.flag}</span>
                       {e.shortName}
+                    </td>
+                    <td className="py-2 px-2 whitespace-nowrap">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                          SPONSOR_META[e.sponsorType].bgClass
+                        }`}
+                      >
+                        {SPONSOR_META[e.sponsorType].shortCn} · {e.planType}
+                      </span>
                     </td>
                     <td className="py-2 px-2 whitespace-nowrap">
                       <span className={`text-[10px] px-2 py-0.5 rounded-full border ${gov.bgClass}`}>

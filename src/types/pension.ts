@@ -16,7 +16,15 @@ export type RegionKey =
 
 export type GovernanceModel = 'TPA' | 'ReferencePortfolio' | 'SAA' | 'LDI';
 
-export type ViewMode = 'cockpit' | 'comparison' | 'trends' | 'workbench';
+export type SponsorType = 'Sovereign' | 'Public' | 'Corporate' | 'Independent';
+
+export type PlanType = 'DB' | 'DC' | 'Reserve' | 'Hybrid';
+
+export type MarketGroup = 'P7' | 'P22' | 'Top50Host';
+
+export type GlobeLensMode = 'countries' | 'top50';
+
+export type ViewMode = 'cockpit' | 'top50' | 'comparison' | 'trends' | 'workbench';
 
 export type ArcVisualizationMode = 'weight' | 'delta';
 
@@ -31,8 +39,15 @@ export interface YearlyAllocation {
 export interface PensionEntity {
   id: string;
   countryId: string;
+  countryNameCn: string;
   isoNumeric: string;
   level: 'country' | 'institution';
+  top50Rank?: number;
+  sponsorType: SponsorType;
+  planType: PlanType;
+  marketGroup?: MarketGroup;
+  dcSharePct?: number;
+  gdpSharePct?: number;
   nameCn: string;
   nameEn: string;
   shortName: string;
