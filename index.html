@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#040914" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="全球十大养老金体系与14家旗舰主权/职业养老基金2015–2025大类资产与跨境地域配置3D全景图谱"
+    />
+    <title>全球养老金投资配置走向全景图谱 | Global Pension Allocation Atlas</title>
+  </head>
+  <body class="bg-[#040914] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100 overflow-hidden">
+    <div id="root">
+      <div
+        style="
+          height: 100dvh;
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          background: radial-gradient(circle at 50% 45%, #0b1b36 0%, #040914 70%);
+          color: #cbd5e1;
+          font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+          gap: 14px;
+        "
+      >
+        <div
+          style="
+            width: 44px;
+            height: 44px;
+            border-radius: 9999px;
+            border: 3px solid rgba(34, 211, 238, 0.2);
+            border-top-color: #22d3ee;
+            animation: gpa-spin 0.9s linear infinite;
+          "
+        ></div>
+        <div style="font-size: 14px; font-weight: 600; color: #e2e8f0;">
+          正在加载全球养老金 3D 配置图谱...
+        </div>
+        <div style="font-size: 11px; color: #64748b;">
+          Global Pension Allocation Atlas (2015–2025)
+        </div>
+        <style>
+          @keyframes gpa-spin {
+            to {
+              transform: rotate(360deg);
+            }
+          }
+        </style>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
