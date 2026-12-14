@@ -38,6 +38,11 @@ const DataWorkbenchView = lazy(() =>
 const MethodologiesView = lazy(() =>
   import('./components/views/MethodologiesView').then((m) => ({ default: m.MethodologiesView })),
 );
+const MultiAssetStrategiesView = lazy(() =>
+  import('./components/views/MultiAssetStrategiesView').then((m) => ({
+    default: m.MultiAssetStrategiesView,
+  })),
+);
 
 export function App() {
   const [entities, setEntities] = useState<PensionEntity[]>(() => loadStoredDataset());
@@ -259,6 +264,22 @@ export function App() {
             activeMethod={activeMethodology}
             onSelectMethod={setActiveMethodology}
             onJumpToGlobeEntity={handleSelectCountryAndEntity}
+          />
+        </Suspense>
+      )}
+
+      {primaryTab === 'strategies' && (
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center text-xs text-violet-300">
+              正在加载多资产与细分子策略模块...
+            </div>
+          }
+        >
+          <MultiAssetStrategiesView
+            entities={entities}
+            onJumpToGlobeEntity={handleSelectCountryAndEntity}
+            onOpenMethodology={handleOpenMethodology}
           />
         </Suspense>
       )}

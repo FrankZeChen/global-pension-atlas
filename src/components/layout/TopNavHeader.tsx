@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Globe2, Trophy, BarChart3, TrendingUp, Database, Compass } from 'lucide-react';
+import { Globe2, Trophy, BarChart3, TrendingUp, Database, Compass, Layers } from 'lucide-react';
 import { PensionEntity, PrimaryTab, ViewMode } from '../../types/pension';
 import { computeGlobalCountryAggregate, formatAumUsd } from '../../utils/analytics';
 
@@ -21,14 +21,20 @@ const PRIMARY_TABS: Array<{
   {
     id: 'panorama',
     label: '全球配置全景',
-    shortLabel: '全球配置全景',
+    shortLabel: '全球全景',
     icon: <Globe2 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
   },
   {
     id: 'methodologies',
     label: '资产配置方法与业绩检验',
-    shortLabel: '配置方法与检验',
+    shortLabel: '配置方法',
     icon: <Compass className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
+  },
+  {
+    id: 'strategies',
+    label: '多资产多策略',
+    shortLabel: '多资产策略',
+    icon: <Layers className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />,
   },
 ];
 
@@ -116,23 +122,27 @@ export const TopNavHeader: React.FC<TopNavHeaderProps> = ({
           </div>
         </div>
 
-        {/* Center: Primary 2-Tab Navigation */}
+        {/* Center: Primary 3-Tab Navigation */}
         <nav
           aria-label="主标签导航"
-          className="grid grid-cols-2 md:flex items-center gap-1 bg-slate-900/90 border border-slate-700/80 rounded-xl p-1"
+          className="grid grid-cols-3 md:flex items-center gap-1 bg-slate-900/90 border border-slate-700/80 rounded-xl p-1"
         >
           {PRIMARY_TABS.map((tab) => {
             const active = primaryTab === tab.id;
+            const activeClass =
+              tab.id === 'methodologies'
+                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                : tab.id === 'strategies'
+                  ? 'bg-violet-500/20 text-violet-200 border border-violet-400/40 shadow-[0_0_12px_rgba(139,92,246,0.22)]'
+                  : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shadow-[0_0_12px_rgba(34,211,238,0.2)]';
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => onChangePrimaryTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 px-2.5 md:px-4 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`flex items-center justify-center gap-1 md:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1.5 rounded-lg text-[10px] sm:text-[11px] md:text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   active
-                    ? tab.id === 'methodologies'
-                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                      : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
+                    ? activeClass
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
                 }`}
               >
