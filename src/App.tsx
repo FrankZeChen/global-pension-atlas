@@ -2,8 +2,10 @@ import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import {
   ArcVisualizationMode,
   GlobeLensMode,
+  MethodologyId,
   PensionEntity,
   PlanType,
+  PrimaryTab,
   SponsorType,
   ViewMode,
 } from './types/pension';
@@ -33,10 +35,15 @@ const TrendsView = lazy(() =>
 const DataWorkbenchView = lazy(() =>
   import('./components/views/DataWorkbenchView').then((m) => ({ default: m.DataWorkbenchView })),
 );
+const MethodologiesView = lazy(() =>
+  import('./components/views/MethodologiesView').then((m) => ({ default: m.MethodologiesView })),
+);
 
 export function App() {
   const [entities, setEntities] = useState<PensionEntity[]>(() => loadStoredDataset());
+  const [primaryTab, setPrimaryTab] = useState<PrimaryTab>('panorama');
   const [activeView, setActiveView] = useState<ViewMode>('cockpit');
+  const [activeMethodology, setActiveMethodology] = useState<MethodologyId>('TPA');
   const [selectedCountryId, setSelectedCountryId] = useState<string>('GLOBAL');
   const [selectedEntityId, setSelectedEntityId] = useState<string>('USA_MACRO');
   const [currentYear, setCurrentYear] = useState<number>(2025);
@@ -81,7 +88,13 @@ export function App() {
   const handleSelectCountryAndEntity = useCallback((countryId: string, entityId: string) => {
     setSelectedCountryId(countryId);
     setSelectedEntityId(entityId);
+    setPrimaryTab('panorama');
     setActiveView('cockpit');
+  }, []);
+
+  const handleOpenMethodology = useCallback((methodId: MethodologyId) => {
+    setActiveMethodology(methodId);
+    setPrimaryTab('methodologies');
   }, []);
 
   const handleUpdateDataset = useCallback((nextEntities: PensionEntity[]) => {
@@ -97,13 +110,15 @@ export function App() {
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#040914] text-slate-100 overflow-hidden">
       <TopNavHeader
+        primaryTab={primaryTab}
+        onChangePrimaryTab={setPrimaryTab}
         activeView={activeView}
         onChangeView={setActiveView}
         entities={entities}
         currentYear={currentYear}
       />
 
-      {activeView === 'cockpit' && (
+      {primaryTab === 'panorama' && activeView === 'cockpit' && (
         <main className="relative flex-1 min-h-0 overflow-hidden">
           {/* Full-screen 3D Earth Canvas */}
           <PensionGlobe3D
@@ -177,6 +192,7 @@ export function App() {
                 sponsorFilter={sponsorFilter}
                 planFilter={planFilter}
                 onSelectCountryAndEntity={handleSelectCountryAndEntity}
+                onOpenMethodology={handleOpenMethodology}
               />
             </div>
           </div>
@@ -190,7 +206,7 @@ export function App() {
         </main>
       )}
 
-      {activeView !== 'cockpit' && (
+      {primaryTab === 'panorama' && activeView !== 'cockpit' && (
         <Suspense
           fallback={
             <div className="flex-1 flex items-center justify-center text-xs text-cyan-300">
@@ -227,6 +243,23 @@ export function App() {
               onResetDataset={handleResetDataset}
             />
           )}
+        </Suspense>
+      )}
+
+      {primaryTab === 'methodologies' && (
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center text-xs text-emerald-300">
+              正在加载配置方法论与业绩检验模块...
+            </div>
+          }
+        >
+          <MethodologiesView
+            entities={entities}
+            activeMethod={activeMethodology}
+            onSelectMethod={setActiveMethodology}
+            onJumpToGlobeEntity={handleSelectCountryAndEntity}
+          />
         </Suspense>
       )}
     </div>

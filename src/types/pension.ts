@@ -26,6 +26,10 @@ export type GlobeLensMode = 'countries' | 'top50';
 
 export type ViewMode = 'cockpit' | 'top50' | 'comparison' | 'trends' | 'workbench';
 
+export type PrimaryTab = 'panorama' | 'methodologies';
+
+export type MethodologyId = 'SAA' | 'ReferencePortfolio' | 'TPA' | 'LDI' | 'LifecycleDC';
+
 export type ArcVisualizationMode = 'weight' | 'delta';
 
 export interface YearlyAllocation {

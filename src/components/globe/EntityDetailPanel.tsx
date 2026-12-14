@@ -3,11 +3,13 @@ import { ArrowUpRight, ArrowDownRight, Sparkles, Building2, Globe2, Trophy } fro
 import type * as echarts from 'echarts';
 import {
   GlobeLensMode,
+  MethodologyId,
   PensionEntity,
   PlanType,
   SponsorType,
 } from '../../types/pension';
 import { ASSET_CLASSES, GOVERNANCE_META } from '../../data/assetClasses';
+import { mapEntityToMethodology } from '../../data/methodologiesData';
 import { PLAN_TYPE_META, SPONSOR_META, TAI_2026_BENCHMARKS } from '../../data/pensionTaxonomy';
 import { OUTBOUND_REGIONS, REGION_MAP } from '../../data/regions';
 import {
@@ -31,6 +33,7 @@ interface EntityDetailPanelProps {
   embedded?: boolean;
   onSelectCountryAndEntity: (countryId: string, entityId: string) => void;
   onAfterSelect?: () => void;
+  onOpenMethodology?: (methodId: MethodologyId) => void;
 }
 
 export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
@@ -44,6 +47,7 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
   embedded = false,
   onSelectCountryAndEntity,
   onAfterSelect,
+  onOpenMethodology,
 }) => {
   const isGlobal = selectedCountryId === 'GLOBAL' || !selectedEntity;
   const isTypeFiltered =
@@ -402,9 +406,21 @@ export const EntityDetailPanel: React.FC<EntityDetailPanelProps> = ({
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${planMeta.bgClass}`}>
                 {planMeta.shortCn}
               </span>
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${govMeta.bgClass}`}>
-                {govMeta.badgeCn}
-              </span>
+              {onOpenMethodology ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenMethodology(mapEntityToMethodology(selectedEntity))}
+                  title="在“资产配置方法与业绩检验”中查看该方法原理与实证回测"
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full border cursor-pointer hover:brightness-125 transition inline-flex items-center gap-0.5 ${govMeta.bgClass}`}
+                >
+                  <span>{govMeta.badgeCn}</span>
+                  <ArrowUpRight className="w-2.5 h-2.5" />
+                </button>
+              ) : (
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${govMeta.bgClass}`}>
+                  {govMeta.badgeCn}
+                </span>
+              )}
             </div>
           </div>
           <span className="text-xs font-bold tabular-nums px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0">
